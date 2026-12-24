@@ -1,4 +1,4 @@
-# SegelComp ↔ Uhr – Bluetooth-Protokoll v2
+# SegelComp ↔ Uhr – Bluetooth-Protokoll v3
 
 Für die Firmware der LilyGo T-Watch S3 Plus.
 
@@ -16,13 +16,13 @@ Für die Firmware der LilyGo T-Watch S3 Plus.
 ## Format
 
 - Eine Nachricht = **eine Zeile JSON + `\n`**.
-- Das Handy schreibt in Stücken von **≤ 180 Byte**. Die Uhr sammelt bis `\n` und parst dann (z. B. mit ArduinoJson). Puffer 1 KB.
+- Das Handy schreibt in Stücken von **≤ 180 Byte**. Die Uhr sammelt bis `\n` und parst dann (z. B. mit ArduinoJson). Puffer 4 KB.
 - Winkel in ° (wahr), Speed in kn, Distanz in m. `null` = kein Wert (Anzeige „–“).
 
 ## Handy → Uhr
 
 ### `hello` – nach dem Verbinden
-`{"t":"hello","v":2,"app":"SegelComp","now":<Unix-ms>,"tz":60}`. Damit stellt die Uhr ihre Zeit.
+`{"t":"hello","v":3,"app":"SegelComp","now":<Unix-ms>,"tz":60}`. Damit stellt die Uhr ihre Zeit.
 
 ### `boat` – beim Verbinden und bei Bootswechsel
 `{"t":"boat","id":"zk10","name":"Kutter ZK 10"}`
@@ -54,6 +54,14 @@ Beispiel:
 {"t":"disp","gps":1,"sog":4.6,"cog":193,"rec":0,"lock":1,"wind":{"dir":240,"tws":12.4,"src":"live"},"twa":-47,"zone":{"k":"green","c":"#1DB954","l":"Sweet Spot – Amwind","poS":"Amwind"},"soll":49,"tgt":4.1,"perf":112,"vmg":3.1,"shift":{"s":"ok","tack":"stb","d":6,"l":"lift"},"nav":{"n":"Luvtonne","i":1,"of":6,"d":412,"b":228,"lay":-18,"up":1},"line":{"d":85,"bias":4,"fav":"pin"}}
 ```
 
+### `crs`, `map`, `shore` – Minimap (neu in v3)
+
+Alle Lagen in **Metern** (Ost, Nord) um einen festen Bezugspunkt. Die Uhr rechnet nicht mit Geokoordinaten.
+
+- `crs` – nur bei Änderung: `{"t":"crs","r":[lat,lon],"sl":[bootX,bootY,pinX,pinY]|null,"m":[["w",x,y],…]}`. Art: `w` Luv, `l` Lee, `g` Leetor, `o` Ablauf, `x` Raum, `f` frei.
+- `map` – jede Sekunde bei Änderung: `p` Boot, `h` Kurs, `t2` Ziel, `s` Beginn des Schenkels, `up` Richtung, die oben liegt, `act` aktive Tonnen (Plätze in `crs.m`), `lay` `[Peilung1, Peilung2, Länge]` der Laylines vom Ziel aus.
+- `shore` – Ufer und Inseln in Teilen: `k` Teil (0 = alles löschen und neu beginnen), `n` Anzahl, `new` 1 = neuer Ring, `p` `[x,y,x,y,…]`. Höchstens etwa 420 Punkte.
+
 ### `ok` / `err` – Antwort auf jeden Befehl
 `{"t":"ok","a":"pingMark","msg":"Luvtonne gesetzt"}` bzw. `{"t":"err","a":"pingMark","msg":"Kein GPS"}`. Die Uhr zeigt `msg` kurz an und vibriert.
 
@@ -65,6 +73,7 @@ Beispiel:
 |---|---|
 | `sync` (= `start`) | Timer starten; läuft er, auf die nächste volle Minute ziehen |
 | `preset` + `min` | Timer auf X Minuten stellen (gestoppt) |
+| `timerSet` + `end` oder `sec` | Timer der Uhr übernehmen, wenn er ohne Verbindung gestartet wurde |
 | `ping` | Wind pingen (aktueller Kurs) |
 | `pingBoat` / `pingPin` | Boot- bzw. Pin-Ende der Startlinie an der aktuellen Position setzen |
 | `pingMark` | Luvtonne an der aktuellen Position setzen |

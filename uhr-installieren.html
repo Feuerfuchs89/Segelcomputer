@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SegelUhr einrichten</title>
+<link rel="icon" href="favicon-32.png">
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+:root{ --bg:#071822; --panel:#0E2836; --text:#EAF3F2; --dim:#9DBBC4; --amber:#FFB703; --line:#1D4152; }
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--bg); color:var(--text); font:17px/1.55 system-ui,sans-serif; }
+main{ max-width:680px; margin:0 auto; padding:28px 16px 60px; }
+h1{ font-size:30px; line-height:1.2; margin:0 0 6px; } h2{ font-size:21px; margin:34px 0 8px; }
+p{ margin:8px 0; } .dim{ color:var(--dim); } a{ color:var(--amber); }
+.box{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin:16px 0; }
+button{ font:700 18px system-ui,sans-serif; background:var(--amber); color:#071822; border:0; border-radius:10px; padding:14px 22px; cursor:pointer; min-height:48px; }
+button:focus-visible{ outline:3px solid #fff; outline-offset:2px; }
+ol,ul{ padding-left:24px; } li{ margin:7px 0; }
+table{ width:100%; border-collapse:collapse; } th,td{ text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; } th{ color:var(--dim); font-weight:600; }
+</style>
+</head>
+<body><main>
+<h1>SegelUhr einrichten</h1>
+<p class="dim">Firmware 1.0 für die LilyGo T-Watch S3 Plus</p>
+
+<h2>1. Programm auf die Uhr bringen</h2>
+<p>Das geht am PC oder Laptop mit <b>Chrome</b> oder <b>Edge</b>, einmal per USB-Datenkabel.</p>
+<ol>
+  <li>Uhr einschalten und mit dem PC verbinden.</li>
+  <li>Unten auf <b>Auf die Uhr spielen</b> klicken und den Anschluss auswählen, meist „USB JTAG/serial debug unit“.</li>
+  <li><b>Install SegelUhr</b> wählen, bestätigen und warten, bis alles fertig ist. Kabel so lange stecken lassen.</li>
+  <li>Startet die Uhr nicht von selbst, einmal kurz <b>RST</b> drücken.</li>
+</ol>
+<div class="box">
+  <esp-web-install-button manifest="uhr-firmware.json">
+    <button slot="activate">Auf die Uhr spielen</button>
+    <span slot="unsupported">Dieser Browser kann die Uhr nicht beschreiben. Öffne diese Seite am PC in Chrome oder Edge.</span>
+    <span slot="not-allowed">Das geht nur über die https-Adresse der Seite, nicht mit der Datei auf der Festplatte.</span>
+  </esp-web-install-button>
+  <p class="dim">Die bisherige Software der Uhr wird dabei überschrieben.</p>
+</div>
+<p><b>Kein Anschluss zu sehen oder Abbruch?</b> Die Tasten BOOT und RST liegen versenkt am Gehäuserand. <b>BOOT</b> gedrückt halten, <b>RST</b> kurz drücken, BOOT loslassen, dann noch einmal versuchen. Danach RST drücken. Manche Kabel laden nur, dann hilft ein anderes.</p>
+<p class="dim">Zurück zur Originalsoftware: <a href="https://xinyuan-lilygo.github.io/LilyGoLib/web-flasher/">LilyGo Flash Lab</a>.</p>
+
+<h2>2. Mit dem Handy verbinden</h2>
+<ol>
+  <li>Am Android-Handy Bluetooth einschalten und den <a href="index.html">Segelcomputer</a> in Chrome öffnen. Die Uhr nicht vorher in den Android-Einstellungen koppeln.</li>
+  <li><b>Sensoren aktivieren</b>, dann ⚙ → <b>Uhr verbinden</b> → <b>SegelUhr</b> auswählen.</li>
+  <li>Die Uhr vibriert, stellt ihre Uhrzeit und zeigt unten einen grünen Punkt. Gelb heißt: Das Handy sucht noch GPS.</li>
+  <li>Vor dem Einpacken <b>🔒 Tasche</b> tippen. Das Handydisplay muss an bleiben, also nicht die Ein/Aus-Taste drücken.</li>
+</ol>
+
+<h2>3. Bedienung</h2>
+<p><b>Seitentaste kurz</b> oder seitlich wischen: nächste Seite. <b>Nach unten wischen</b>: Menü mit Segeln, Rudern, Uhr, Farben, Licht und Aus.</p>
+<table>
+<tr><th>Seite</th><th>Zeigt</th><th>Taste 1 s halten</th></tr>
+<tr><td>Start</td><td>Timer, Abstand zur Linie, besseres Ende</td><td>Start / Sync</td></tr>
+<tr><td>Fahrt</td><td>Speed, Kurs, VMG, Trimmzone</td><td>Wind pingen</td></tr>
+<tr><td>Karte</td><td>Minimap mit Sprossen, Laylines, Ufer. Tippen: Nahbereich</td><td>Nächste Tonne</td></tr>
+<tr><td>Dreher</td><td>Gelifted oder geheaded, Leistung, Wind</td><td>Neu messen</td></tr>
+<tr><td>Setzen</td><td>Wind, Luvtonne, Boot- und Pin-Ende, Bahn drehen (Feld gedrückt halten)</td><td>Luvtonne hier setzen</td></tr>
+<tr><td>Steuern</td><td>Tonnen, Aufnahme, Handy sperren, Menü</td><td>Touch sperren / freigeben</td></tr>
+</table>
+<p>Bei Spritzwasser auf der letzten Seite den <b>Touch sperren</b>. Alles Wichtige geht dann mit der Seitentaste.</p>
+<p class="dim">Die Uhr ist nicht wasserdicht. An Bord gehört sie in eine dichte Hülle.</p>
+</main></body></html>

@@ -90,6 +90,9 @@ Nach ein bis zwei Minuten ist die App unter
 ├── boote.js                 # Bootspolaren (aus der Regattakoje)
 ├── bahn.js                  # Trainingsbahn, Tonnen, Lineal, Navigation
 ├── uhr.js                   # Bluetooth-Brücke zur Smartwatch
+├── uhr-installieren.html    # Uhr einrichten: Firmware per USB aufspielen, Bedienung
+├── uhr-firmware.json        # Angaben für die Installation
+├── segeluhr-firmware.bin    # Firmware der Uhr (T-Watch S3 Plus)
 ├── dreher.js                # Winddreher aus dem eigenen Kurs
 ├── tasche.js                # Taschenmodus
 ├── bahnansicht.js           # Bahnansicht „Ziel oben“ mit Lineal

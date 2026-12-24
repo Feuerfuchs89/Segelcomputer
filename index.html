@@ -491,11 +491,13 @@ details.fold .fold-body{ display:flex; flex-direction:column; gap:10px; padding-
       Das Handy ist GPS-Empfänger und rechnet alles. Die Uhr zeigt nur an und steuert. Nötig sind Chrome auf Android und eingeschaltetes Bluetooth.
       <ul>
         <li><b>Verbinden:</b> Einstellungen → ⌚ Uhr verbinden → Uhr auswählen. Bricht die Verbindung ab, verbindet die App selbst neu.</li>
-        <li><b>Anzeige:</b> Speed, Kurs, VMG, Kurszone, Leistung %, Winddreher, nächste Tonne mit Layline, Startlinie, Timer.</li>
+        <li><b>Seiten:</b> Start-Timer, Fahrt, Minimap mit Sprossen, Winddreher, Punkte setzen, Steuern. Weiter mit der Seitentaste oder durch Wischen.</li>
+        <li><b>Seitentaste lang (1 s):</b> Start: Start/Sync · Fahrt: Wind pingen · Karte: nächste Tonne · Dreher: neu messen · Setzen: Luvtonne hier · Steuern: Touch sperren/freigeben.</li>
+        <li><b>Minimap:</b> Ziel oben, Sprossen quer zum Wind, Laylines rot. Tippen wechselt zwischen ganzem Schenkel und Nahbereich.</li>
         <li><b>Steuern:</b> Timer Start/Sync und Presets, Wind pingen, Boot-/Pin-Ende und Luvtonne setzen, nächste/vorige Tonne, Bahn nach Wind drehen, Aufzeichnung, Dreher-Referenz neu, Handy sperren/entsperren.</li>
         <li><b>Protokoll</b> (Einstellungen) zeigt, was gesendet und empfangen wurde.</li>
       </ul>
-      <span class="muted">Welche Taste an der Uhr was auslöst, legt die Uhr-Firmware fest.</span>
+      <span class="muted">Ohne Handy laufen Timer und Speed (GPS der Uhr) weiter. Programm auf die Uhr bringen: Einstellungen → „Uhr einrichten“ (am PC öffnen).</span>
     </div></details>
 
     <details><summary>Taschenmodus 🔒</summary><div>
@@ -627,6 +629,7 @@ details.fold .fold-body{ display:flex; flex-direction:column; gap:10px; padding-
     <div class="chip-row" id="uhrRow">
       <div class="chip" id="uhrChip">⌚ Uhr verbinden</div>
       <div class="chip" id="uhrLogChip">Protokoll</div>
+      <a class="chip" href="uhr-installieren.html" target="_blank" rel="noopener" style="text-decoration:none">Uhr einrichten</a>
     </div>
     <div class="sheet-hint" id="uhrStatus">Nicht verbunden</div>
     <pre id="uhrLog"></pre>
@@ -905,7 +908,7 @@ details.fold .fold-body{ display:flex; flex-direction:column; gap:10px; padding-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" crossorigin=""></script>
 <script src="boote.js?v=22"></script>
 <script src="bahn.js?v=20"></script>
-<script src="uhr.js?v=20"></script>
+<script src="uhr.js?v=27"></script>
 <script src="dreher.js?v=20"></script>
 <script src="tasche.js?v=20"></script>
 <script src="bahnansicht.js?v=20"></script>
@@ -1609,6 +1612,11 @@ function crossTrackDist(p1, p2, p3){
   return Math.asin(Math.sin(d13)*Math.sin(t13-t12))*R_EARTH;
 }
 function angleDiff(a,b){ return (a-b+540)%360-180; }
+/* Linienvorteil in Grad: + = Pin-Ende liegt weiter in Luv, − = Boot-Ende. Gerechnet über den
+   Höhenunterschied zum Wind – damit ist egal, an welcher Seite das Startschiff liegt. */
+function lineBias(boat, pin, wind){
+  return toDeg(Math.asin(Math.max(-1, Math.min(1, Math.cos(toRad(angleDiff(bearing(boat, pin), wind)))))));
+}
 function circularMean(deg1, deg2){
   const x = Math.cos(toRad(deg1))+Math.cos(toRad(deg2));
   const y = Math.sin(toRad(deg1))+Math.sin(toRad(deg2));
@@ -2374,7 +2382,7 @@ function renderLoop(){
     const lineBearing = bearing(lineBoat, linePin);
     const squareBearing = windRef!==null ? (windRef+90)%360 : null;
     if(squareBearing!==null){
-      const bias = angleDiff(lineBearing, squareBearing);
+      const bias = lineBias(lineBoat, linePin, windRef);
       const biasAbs = Math.round(Math.abs(bias));
       const favored = Math.abs(bias)<3 ? null : (bias>0 ? 'Pin-Ende' : 'Boot-Ende');
       const biasLabelText = favored===null ? 'Linie ist quasi quadratisch zum Wind' : (favored+' favorisiert');

@@ -4,7 +4,7 @@
    Web Bluetooth (Chrome auf Android). Die Uhr ist BLE-Peripheral mit
    dem Nordic-UART-Service (NUS). Das Handy schreibt zeilenweise JSON
    ('\n'-terminiert, in 180-Byte-Stücken) auf RX, die Uhr antwortet per
-   Notify auf TX. Protokoll: siehe UHR-PROTOKOLL.md.
+   Notify auf TX. Protokoll v3: siehe UHR-PROTOKOLL.md.
    Rollen: Das Handy ist GPS-Empfänger und rechnet alles; die Uhr zeigt
    fertige Werte an und schickt Tastendrücke als Befehle zurück.
    Gesendet wird nur, was sich geändert hat (Diff je Nachrichtentyp).
@@ -13,11 +13,11 @@
 const UHR_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const UHR_RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // Handy → Uhr (write)
 const UHR_TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // Uhr → Handy (notify)
-const UHR_PROTO   = 2;
+const UHR_PROTO   = 3;
 const UHR_CHUNK   = 180;
 
 const uhr = { dev:null, rx:null, tx:null, connected:false, wantConnected:false, queue:[], busy:false,
-              last:{}, lastSent:{}, inBuf:'', log:[], stat:null, retry:0 };
+              last:{}, lastSent:{}, inBuf:'', log:[], stat:null, retry:0, ref:null };
 
 function uhrLog(dir, line){
   uhr.log.push((dir==='out'?'→ ':'← ') + line.slice(0,160));
@@ -89,8 +89,10 @@ function uhrOnDisconnect(){
 function uhrSend(obj){
   if(!uhr.connected) return;
   const line = JSON.stringify(obj);
+  // Hängt die Verbindung, zählt nur der neueste Stand: alte Anzeigewerte aus der Warteschlange werfen
+  if(obj.t === 'disp' || obj.t === 'map'){ const head = '{"t":"'+obj.t+'"'; uhr.queue = uhr.queue.filter(q=>!q.startsWith(head)); }
   uhr.queue.push(line);
-  if(obj.t !== 'disp' || !uhr._dispLogged || Date.now() - uhr._dispLogged > 10000){ uhrLog('out', line); if(obj.t==='disp') uhr._dispLogged = Date.now(); }
+  if(!(obj.t === 'disp' || obj.t === 'map') || !uhr._dispLogged || Date.now() - uhr._dispLogged > 10000){ uhrLog('out', line); if(obj.t==='disp') uhr._dispLogged = Date.now(); }
   uhrPump();
 }
 async function uhrPump(){
@@ -135,6 +137,11 @@ function uhrHandle(m){
       { const was = timerRunning; startStopTimer(); uhrReply(a, true, was ? 'Sync: '+formatTime(timerSeconds) : 'Timer gestartet'); } break;
     case 'preset':
       clearInterval(timerInterval); timerRunning=false; timerSeconds=(m.min||5)*60; renderTimer(); uhrReply(a, true, 'Timer '+(m.min||5)+' min'); break;
+    case 'timerSet': // Die Uhr hat den Timer ohne Verbindung gestellt oder gestartet: übernehmen
+      clearInterval(timerInterval); timerRunning = false;
+      if(m.end){ timerSeconds = Math.round((m.end - Date.now())/1000); timerRunning = true; timerInterval = setInterval(tickTimer, 1000); }
+      else timerSeconds = m.sec || 300;
+      renderTimer(); uhrReply(a, true, 'Timer von der Uhr übernommen'); break;
     case 'ping':
       if(referenceHeading()===null){ uhrReply(a, false, 'Kein Kurs'); break; }
       pingWind(); uhrReply(a, true, 'Wind '+Math.round(windRef)+'°'); break;
@@ -193,12 +200,74 @@ function uhrMsgDisp(){
     m.line = {};
     if(pos) m.line.d = r0(Math.abs(crossTrackDist(lineBoat, linePin, pos)));
     if(windRef!==null){
-      const bias = angleDiff(bearing(lineBoat, linePin), (windRef+90)%360);
+      const bias = lineBias(lineBoat, linePin, windRef);
       m.line.bias = r0(Math.abs(bias));
       m.line.fav = Math.abs(bias)<3 ? null : (bias>0 ? 'pin' : 'boot');
     }
   }
   return m;
+}
+
+/* ---------- Minimap: Bahn, Ufer und Boot in Metern um einen festen Bezugspunkt ----------
+   Die Uhr kennt keine Geokoordinaten. Bezug ist der geladene See, sonst die
+   erste Tonne. Bahn und Ufer gehen nur bei Änderung raus, die Lage jede Sekunde. */
+const UHR_UFER_MAX = 420, UHR_UFER_TEIL = 40;
+function uhrFar(a, b, m){ return haversineDist(a, b) > m; }
+function uhrMapRef(){
+  const first = markPos || lineBoat || course.marks[0] || pos;
+  if(lake && lake.ref && (!first || !uhrFar(first, lake.ref, 25000))) return uhr.ref = { lat:lake.ref.lat, lon:lake.ref.lon };
+  if(!first) return uhr.ref;
+  if(!uhr.ref || uhrFar(first, uhr.ref, 5000)) uhr.ref = { lat:first.lat, lon:first.lon };
+  return uhr.ref;
+}
+function uhrXY(ref, p){ const q = toLocalXY(ref, p); return [Math.round(q.x), Math.round(q.y)]; }
+/* Reihenfolge der Tonnen in „crs“; „act“ in „map“ zeigt auf diese Plätze */
+function uhrMarks(){
+  const list = markPos ? [{ id:'wind', kind:'wind', lat:markPos.lat, lon:markPos.lon }] : [];
+  return list.concat(course.marks);
+}
+const UHR_ART = { wind:'w', lee:'l', gate:'g', offset:'o', wing:'x', frei:'f' };
+function uhrMsgCrs(ref){
+  return { t:'crs', r:[ref.lat, ref.lon],
+           sl: lineBoat && linePin ? uhrXY(ref, lineBoat).concat(uhrXY(ref, linePin)) : null,
+           m: uhrMarks().slice(0, 40).map(m=>[UHR_ART[m.kind] || 'f', ...uhrXY(ref, m)]) };
+}
+function uhrMsgMap(ref){
+  const t = viewTarget(), s = legStartPoint(), hdg = referenceHeading();
+  const m = { t:'map', p: pos ? uhrXY(ref, pos) : null, h:r0(hdg), t2: t ? uhrXY(ref, t) : null, s: s ? uhrXY(ref, s) : null, up:r0(viewUpBearing(t)), act:[], lay:null };
+  const cur = course.seq.length ? course.seq[course.act] : 'wind';
+  uhrMarks().forEach((k,i)=>{ if(cur===k.id || (cur==='gate' && k.kind==='gate')) m.act.push(i); });
+  const rays = laylineRays(t);
+  if(rays.length === 2) m.lay = rays.map(q=>r0(bearing(q[0], q[1]))).concat(r0(haversineDist(rays[0][0], rays[0][1])));
+  return m;
+}
+/* Ufer so weit vereinfachen, dass es auf die Uhr passt, und in Teilen senden */
+function uhrShoreParts(ref){
+  if(!lake || uhrFar(ref, lake.ref, 10)) return [{ t:'shore', k:0, n:1, new:1, p:[] }];
+  let rings = [lake.outer].concat(lake.inner || []), step = 12, out;
+  do{
+    out = rings.map(r=>{
+      const xy = [];
+      r.forEach(p=>{ const q = uhrXY(ref, { lat:p[0], lon:p[1] }), l = xy[xy.length-1]; if(!l || Math.hypot(q[0]-l[0], q[1]-l[1]) >= step) xy.push(q); });
+      if(xy.length > 2) xy.push(xy[0]);
+      return xy;
+    }).filter(r=>r.length > 3);
+    step *= 1.4;
+  } while(out.reduce((n,r)=>n+r.length, 0) > UHR_UFER_MAX);
+  const parts = [];
+  out.forEach(r=>{ for(let i=0;i<r.length;i+=UHR_UFER_TEIL) parts.push({ t:'shore', k:parts.length, new: i===0 ? 1 : 0, p: r.slice(i, i+UHR_UFER_TEIL).flat() }); });
+  if(!parts.length) parts.push({ t:'shore', k:0, new:1, p:[] });
+  parts.forEach(p=>{ p.n = parts.length; });
+  return parts;
+}
+function uhrMapTick(force){
+  const ref = uhrMapRef(); if(!ref) return;
+  const crs = uhrMsgCrs(ref), sig = JSON.stringify(crs);
+  if(force || uhr.lastSent.crs !== sig){ uhr.lastSent.crs = sig; uhrSend(crs); }
+  const lsig = JSON.stringify([ref, lake ? [lake.name, lake.outer.length, lake.outer[0]] : null]);
+  const map = uhrMsgMap(ref), msig = JSON.stringify(map);
+  if(force || uhr.lastSent.map !== msig){ uhr.lastSent.map = msig; uhrSend(map); }
+  if(force || uhr.lastSent.shore !== lsig){ uhr.lastSent.shore = lsig; uhrShoreParts(ref).forEach(uhrSend); }
 }
 
 /* Jede Sekunde: Anzeige schicken; Boot/Timer nur bei Änderung (force = alles) */
@@ -211,6 +280,7 @@ function uhrTick(force){
   send('boat', uhrMsgBoat(), (a,b)=>a.id===b.id);
   send('timer', uhrMsgTimer(), (a,b)=>a.run===b.run && (a.run ? Math.abs(a.end-b.end)<1500 : a.sec===b.sec));
   uhrSend(uhrMsgDisp());
+  try{ uhrMapTick(force); }catch(e){ uhrLog('out', '! Karte: '+e.message); } // Kartenfehler darf die Zahlen nie aufhalten
 }
 
 function uhrInit(){

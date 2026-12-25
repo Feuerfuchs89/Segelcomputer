@@ -17,7 +17,7 @@ const UHR_PROTO   = 3;
 const UHR_CHUNK   = 180;
 
 const uhr = { dev:null, rx:null, tx:null, connected:false, wantConnected:false, queue:[], busy:false,
-              last:{}, lastSent:{}, inBuf:'', log:[], stat:null, retry:0, ref:null };
+              last:{}, lastSent:{}, inBuf:'', log:[], stat:null, retry:0, ref:null, opening:false };
 
 function uhrLog(dir, line){
   uhr.log.push((dir==='out'?'→ ':'← ') + line.slice(0,160));
@@ -52,11 +52,29 @@ async function uhrConnect(){
     });
     uhr.dev = dev; uhr.wantConnected = true;
     dev.addEventListener('gattserverdisconnected', uhrOnDisconnect);
-    await uhrOpen();
+    await uhrOpenRetry();
   }catch(e){
-    if(e && e.name !== 'NotFoundError') showToast('Uhr: '+e.message);
+    if(e && e.name !== 'NotFoundError'){
+      uhr.wantConnected = false; uhrLog('out', '! Verbindung: '+e.message);
+      showToast('Uhr antwortet nicht. Bluetooth am Handy aus- und einschalten, Uhr dicht ans Handy, dann noch einmal „Uhr verbinden“.');
+    }
     uhrUI();
   }
+}
+/* Android bricht den ersten Verbindungsaufbau oft ab, der zweite oder dritte klappt meist. */
+async function uhrOpenRetry(){
+  const max = 5; uhr.opening = true;
+  try{
+    for(let i=1; ; i++){
+      try{ if(i>1) showToast('⌚ Verbinde … Versuch '+i+' von '+max); return await uhrOpen(); }
+      catch(e){
+        uhrLog('out', '! Versuch '+i+': '+e.message);
+        try{ uhr.dev.gatt.disconnect(); }catch(_){}
+        if(i >= max || !uhr.wantConnected) throw e;
+        await new Promise(r=>setTimeout(r, 700*i));
+      }
+    }
+  } finally { uhr.opening = false; }
 }
 async function uhrOpen(){
   const server = await uhr.dev.gatt.connect();
@@ -79,7 +97,7 @@ function uhrDisconnect(){
 }
 function uhrOnDisconnect(){
   uhr.connected = false; uhr.rx = uhr.tx = null; uhrUI();
-  if(!uhr.wantConnected) return;
+  if(!uhr.wantConnected || uhr.opening) return; // während des Aufbaus wiederholt uhrOpenRetry
   // Bereits gekoppelte Uhr: Neuverbindung geht ohne erneutes Antippen
   const wait = Math.min(15000, 1000 * Math.pow(2, uhr.retry++));
   setTimeout(()=>{ if(uhr.wantConnected && !uhr.connected) uhrOpen().catch(()=>uhrOnDisconnect()); }, wait);
